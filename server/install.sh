@@ -56,7 +56,13 @@ inspect() {
   have nginx && nginx -v 2>&1 | head -1
   [ -d /usr/local/cpanel ] && echo "control panel: cPanel/WHM"
   [ -d /usr/local/psa ] && echo "control panel: Plesk"
-  [ -d /etc/nginx ] && { echo "nginx site names:"; grep -rhs "server_name" /etc/nginx 2>/dev/null | sed 's/^[[:space:]]*//' | sort -u | head -20; }
+  if [ -d /etc/nginx ]; then
+    echo "nginx includes: $(grep -hsE "^[[:space:]]*include[[:space:]].*(conf\.d|sites-enabled)" /etc/nginx/nginx.conf | tr -s ' ' | tr '\n' ' ')"
+    for site in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+      [ -e "$site" ] || continue
+      echo "site $(basename "$site"): $(grep -hsE "^[[:space:]]*(listen|server_name)[[:space:]]" "$site" | tr -s ' ' | sed 's/^ //' | sort -u | tr '\n' ' ')"
+    done
+  fi
 
   say "Certificates"
   if have certbot; then certbot --version 2>&1 | head -1; ls /etc/letsencrypt/live 2>/dev/null | grep -v README || true; else echo "certbot: not installed"; fi
@@ -79,6 +85,14 @@ PY
 
   say "Name $DOMAIN"
   getent hosts "$DOMAIN" || echo "does not resolve yet"
+
+  say "Other mail and lead services already on this server (names only)"
+  systemctl list-units --type=service --type=timer --all --no-legend --plain 2>/dev/null | awk '{print $1, $3, $4}' | grep -iE "lead|mail|notify|postfix|exim|gunicorn|uwsgi|daphne" || echo "none found by name"
+
+  say "Files that still mention the old secureserver.net server name (names only)"
+  grep -rIls --exclude-dir=venv --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=letsencrypt --exclude='*.log' --exclude='amz-*' \
+    "secureserver\.net" /etc /srv /root /home /usr/local/bin /var/spool/cron 2>/dev/null | head -25 || true
+  echo "this server calls itself: $(hostname -f 2>/dev/null || hostname)"
 
   say "Mail sender"
   if [ -f "$UNIT" ]; then echo "installed, $(systemctl is-active amz-mailer 2>/dev/null)"; else echo "not installed"; fi
@@ -346,8 +360,12 @@ uninstall() {
   echo "Kept: saved inquiries in $DATA_DIR and settings in $CONF_DIR. Delete those folders by hand if they are no longer needed."
 }
 
+REPORT=/root/amz-mailer-report.txt
 case "${1:-}" in
-  inspect) inspect ;;
+  inspect)
+    # The report is also saved, so it can be read a screen at a time:
+    #   sed -n 1,38p /root/amz-mailer-report.txt
+    if [ "$(id -u)" -eq 0 ]; then inspect 2>&1 | tee "$REPORT"; echo "saved to $REPORT ($(wc -l < "$REPORT") lines)"; else inspect; fi ;;
   install) shift; install_service "${1:-}" ;;
   web) web ;;
   test) need_root; run_as_service test ;;
