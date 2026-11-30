@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdConsent } from "./AdConsent";
 import { businessFacts, metaDomainVerification } from "./business-data";
 import { SeasonEffects } from "./SeasonLayer";
+import { googleSiteVerification } from "./seo-data";
 import { seasonBootstrapScript } from "./seasons";
 import "./globals.css";
 
@@ -13,8 +14,16 @@ export const metadata: Metadata = {
   },
   description: businessFacts.description,
   alternates: { canonical: "/" },
+  // Search engines may index every page and show full text and large image previews.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 },
+  },
+  ...(googleSiteVerification ? { verification: { google: googleSiteVerification } } : {}),
   openGraph: {
     type: "website",
+    locale: "en_US",
     url: "/",
     title: `${businessFacts.name} | Publishing Services`,
     description: businessFacts.description,

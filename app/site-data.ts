@@ -94,6 +94,20 @@ const corePages: ContentPageRecord[] = [
     ],
   },
   {
+    slug: "kdp-publishing",
+    canonical: "/kdp-publishing",
+    eyebrow: "KDP publishing",
+    title: "Your book live on Amazon, published from your own account.",
+    description: "Independent help for authors who want to release a Kindle eBook, paperback, or hardcover through Kindle Direct Publishing and keep full control of the book.",
+    sections: [
+      { title: "What KDP is", paragraphs: ["Kindle Direct Publishing (KDP) is Amazon's self-publishing platform. An author opens a KDP account, uploads a manuscript and a cover, sets a price, and the book is sold on Amazon as a Kindle eBook, a paperback, or a hardcover. Printed copies are produced when a reader orders one, so there is no stock to buy or store."] },
+      { title: "What we prepare", paragraphs: ["We take the book from the stage it is in today to files and a listing that are ready for KDP's review. You can hire the whole path or only the parts you need."], bullets: ["Manuscript editing and proofreading", "Interior files for the eBook and for print", "Front cover and full print wrap sized to the page count", "Title, subtitle, description, categories, and keywords", "Upload, previewer checks, and corrections before you approve"] },
+      { title: "Your account, your royalties", paragraphs: ["The book is published from a KDP account in your name. Amazon pays royalties to you directly, and you control the price, the files, and any later changes. We never ask for your password or one time codes. You stay signed in on your side while we prepare everything and guide each step."] },
+      { title: "What KDP decides", paragraphs: ["KDP reviews every title before it goes live and sets its own rules for content, file quality, royalties, and pricing. Approval, royalty rates, rankings, and sales are decided by KDP and by readers, so no service can promise them. Our work is to make sure the book is correctly prepared and presented."] },
+      { title: "An independent service", paragraphs: [`${businessFacts.name} is an independent company. It is not affiliated with, endorsed by, or sponsored by Amazon. Amazon, Kindle, and KDP are trademarks of Amazon.com, Inc. or its affiliates and are named here only to describe the platform.`] },
+    ],
+  },
+  {
     slug: "ghostwriting",
     canonical: "/ghostwriting",
     eyebrow: "Ghostwriting and content development",

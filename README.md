@@ -17,7 +17,7 @@ structured data, sitemap, colour palette, and cover library were replaced.
 | Live site | Published with GitHub Pages at https://amzpublishingpro.com/ on 27 November 2026 |
 | HTTPS | Certificate issued and "Enforce HTTPS" is on; `http` and `www` redirect to `https://amzpublishingpro.com` |
 | DNS (GoDaddy) | Four apex A records to GitHub Pages, `www` CNAME to `sheldon-1997.github.io` |
-| Inquiry form delivery | The form posts to FormSubmit, which emails `info@amzpublishingpro.com`. The inbox owner must click the one-time activation email. If delivery fails the form opens the visitor's email app instead. |
+| Inquiry form delivery | The form posts to FormSubmit, a free relay that emails `info@amzpublishingpro.com`. On 1 December 2026 the relay took 20 to 45 seconds to answer, and an inquiry was lost while a visitor waited. The form now tells the visitor it is still delivering, gives up after 75 seconds, and then offers a retry, the visitor's email app, or a call, with everything typed kept. The relay itself is still the weak point: replace it with a mail sender on the owner's own server. |
 | `info@amzpublishingpro.com` mailbox | Set up by the owner on GoDaddy email (DKIM and email records are on the domain); delivery not tested from the site |
 | Node build for a VPS | **Not done** (only needed for a server-side form or the legacy redirects) |
 
@@ -121,8 +121,11 @@ carries the phone number on every page (an icon button on phones). The hero's
 pause control is not drawn but is still reachable by keyboard. The contact
 section at the foot of the homepage shows the number large beside the inquiry
 form. The form sends through FormSubmit (`inquiryEndpoint` in
-`app/PublishingSite.tsx`) and falls back to the visitor's email app if that
-request fails.
+`app/PublishingSite.tsx`). The request is sent with `keepalive`, so it finishes
+even if the visitor leaves the page. After 5 seconds without an answer the
+form shows "Your inquiry is being delivered". After 75 seconds, or on any
+failure, it shows three choices with the typed details kept: try again, send
+from the visitor's own email app, or call.
 
 ## Performance
 
@@ -217,6 +220,36 @@ The sha256 values in `app/cover-catalog.ts` must then be updated to match.
   this brand exists and links back to the site.
 - Cover samples are labelled as samples on every page that shows them.
 
+## Search engines
+
+Everything a search engine reads is set in `app/seo-data.ts`:
+
+- **Titles and descriptions.** One search title (about 60 characters with the
+  brand) and one description (under 160 characters) per page. The page's own
+  headline and intro are written for readers and stay in `app/site-data.ts`.
+- **Headline phrase.** Each page's main headline starts with its search phrase,
+  shown as the small line above the headline.
+- **Questions and answers.** Service pages print a short set of questions.
+  The same text is published as structured data, so nothing is claimed in
+  structured data that a visitor cannot read.
+- **Structured data.** Every page describes the organization, the website, the
+  page, and its breadcrumb. Service pages add the service; pages with
+  questions add them.
+- **Sitemap date.** Change `siteUpdated` when content changes.
+- **Google Search Console.** The property `https://amzpublishingpro.com/` is
+  proven by the `google-site-verification` tag (`googleSiteVerification`) and
+  by `public/google1d2ec52342b3c51d.html`. Keep both. The sitemap submitted
+  there is `https://amzpublishingpro.com/sitemap.xml`.
+- **IndexNow.** After each publish, `scripts/indexnow.mjs` tells Bing and the
+  engines that share its index which pages exist. The key in
+  `public/<key>.txt` is a public proof, not a secret.
+- **`public/llms.txt`.** A plain summary of the site for AI assistants that
+  read it. Google does not use it. Keep it in step with the page list.
+
+Tests check that every page has a unique title and description within length,
+one main headline, a self-pointing canonical address, valid structured data,
+and that every published question and answer is visible on its page.
+
 ## Before running paid ads
 
 - `/privacy` is the Privacy Policy to give Facebook, Instagram and search
@@ -254,7 +287,7 @@ repository has to be public.
 
 Limits of the static copy: the 15 legacy path redirects in
 `app/site-redirects.ts` are not served, and there is no server code, so the
-inquiry form can only open the visitor's email app.
+inquiry form depends on an outside relay to send email.
 
 ### Server build
 

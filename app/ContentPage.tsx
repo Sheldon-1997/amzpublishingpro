@@ -2,10 +2,13 @@
 import { businessFacts } from "./business-data";
 import { ContactPanel, PortfolioGallery, ReviewWall, SiteFooter, SiteHeader } from "./PublishingSite";
 import { portfolioHrefForGenre } from "./portfolio-navigation";
+import { buildPageGraph, jsonLd, pageSeo, relatedServiceLinks } from "./seo-data";
 import { genres, services, type ContentPageRecord } from "./site-data";
 
 export function ContentPage({ page }: { page: ContentPageRecord }) {
   const supportedGenres = genres.filter((genre) => genre !== "All");
+  const seo = pageSeo[page.slug];
+  const relatedLinks = seo?.serviceType ? relatedServiceLinks.filter((link) => link.href !== page.canonical) : [];
 
   return (
     <main className="content-site">
@@ -17,8 +20,15 @@ export function ContentPage({ page }: { page: ContentPageRecord }) {
           <nav className="breadcrumb" aria-label="Breadcrumb">
             <a href="/">Home</a><span aria-hidden="true">/</span><span>{page.eyebrow}</span>
           </nav>
-          <p className="eyebrow">{page.eyebrow}</p>
-          <h1>{page.title}</h1>
+          {seo?.keyword ? (
+            // The search phrase leads the headline and is styled as the small line above it.
+            <h1><span className="h1-keyword">{seo.keyword}</span> {page.title}</h1>
+          ) : (
+            <>
+              <p className="eyebrow">{page.eyebrow}</p>
+              <h1>{page.title}</h1>
+            </>
+          )}
           <p className="page-description">{page.description}</p>
           {page.kind !== "contact" ? (
             <div className="page-actions">
@@ -93,6 +103,31 @@ export function ContentPage({ page }: { page: ContentPageRecord }) {
         </section>
       ) : null}
 
+      {seo?.faqs?.length ? (
+        <section className="faq-section page-faq">
+          <div className="section faq-inner">
+            <div>
+              <p className="section-kicker">{seo.keyword}</p>
+              <h2>Questions authors ask.</h2>
+            </div>
+            <div className="faq-list">
+              {seo.faqs.map((faq) => (
+                <details key={faq.question}><summary>{faq.question}</summary><p>{faq.answer}</p></details>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {relatedLinks.length ? (
+        <nav className="section related-services" aria-label="Related services">
+          <h2>Related services</h2>
+          <div className="related-services-links">
+            {relatedLinks.map((link) => <a href={link.href} key={link.href}>{link.label}</a>)}
+          </div>
+        </nav>
+      ) : null}
+
       {page.kind !== "contact" ? (
         <section className="page-cta">
           <div>
@@ -107,6 +142,7 @@ export function ContentPage({ page }: { page: ContentPageRecord }) {
       ) : null}
 
       <SiteFooter />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(buildPageGraph(page)) }} />
     </main>
   );
 }

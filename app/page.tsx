@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { PublishingSite } from "./PublishingSite";
 import { businessFacts } from "./business-data";
+import { fullTitle, homeSeo } from "./seo-data";
 
-const title = `Book Publishing Services | ${businessFacts.name}`;
+const title = fullTitle(homeSeo.title);
 
 export const metadata: Metadata = {
-  title: "Book Publishing Services",
+  title: { absolute: title },
   description: businessFacts.description,
   openGraph: {
     type: "website",
+    locale: "en_US",
     url: "/",
     title,
     description: businessFacts.description,

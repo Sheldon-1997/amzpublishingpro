@@ -45,3 +45,19 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Tells Bing and the other IndexNow search engines about the published pages.
+  # A failure here never blocks or undoes a publish.
+  announce:
+    needs: deploy
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Wait for the new pages to be served
+        run: sleep 45
+      - name: Notify IndexNow
+        run: node scripts/indexnow.mjs

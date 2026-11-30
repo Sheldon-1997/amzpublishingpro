@@ -37,7 +37,7 @@ test("server renders the AMZ Publishing Pro identity and canonical domain", asyn
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<h1>From Manuscript to <span class="gradient-text">Published Book<\/span><\/h1>/);
+  assert.match(html, /<h1><span class="h1-keyword">Book publishing services for independent authors<\/span> From Manuscript to <span class="gradient-text">Published Book<\/span><\/h1>/);
   assert.match(html, /AMZ Publishing Pro/);
   assert.match(html, /amzpublishingpro\.com/);
   assert.match(html, /info@amzpublishingpro\.com/);
@@ -104,6 +104,7 @@ test("every canonical page aligns document, Open Graph, and X card metadata", as
     "/",
     "/services",
     "/book-publishing",
+    "/kdp-publishing",
     "/ghostwriting",
     "/editing",
     "/book-formatting",
@@ -495,8 +496,14 @@ test("the inquiry form sends directly to the business inbox and never loses an i
 
   assert.match(site, /const inquiryEndpoint = `https:\/\/formsubmit\.co\/ajax\/\$\{email\}`;/);
   assert.match(site, /method: "POST"/);
-  assert.match(site, /_replyto: details\.Email/);
-  assert.match(site, /window\.location\.href = `mailto:\$\{email\}/, "a failed delivery falls back to the visitor's email app");
+  assert.match(site, /_replyto: inquiry\.Email/);
+  assert.match(site, /keepalive: true/, "the request finishes even if the visitor leaves the page");
+  assert.match(site, /controller\.abort\(\), inquiryGiveUpMs/, "a silent delivery service cannot leave the form frozen");
+  assert.match(site, /current === "sending" \? "slow" : current/, "a slow delivery tells the visitor it is still on its way");
+  assert.match(site, /Your inquiry is being delivered\./);
+  assert.match(site, /href=\{inquiryMailto\(details\)\}/, "a failed delivery offers the visitor's email app with the same details");
+  assert.match(site, /onClick=\{\(\) => void deliver\(details\)\}>Try sending again</, "a failed delivery can be retried without retyping");
+  assert.doesNotMatch(site, /window\.location\.href = `mailto:/, "the visitor's email app is never opened without them choosing it");
   assert.match(home, />Send My Inquiry</);
   assert.match(home, /name="_honey"/);
   assert.doesNotMatch(home, /Prepare My Inquiry|prepares an email/);
@@ -675,7 +682,8 @@ test("sitemap lists only canonical pages and omits redirect sources", async () =
   for (const source of redirectSources) {
     assert.ok(!sitemapPaths.includes(source), `${source} must not appear in the sitemap`);
   }
-  assert.match(xml, /<lastmod>2026-11-27T00:00:00\.000Z<\/lastmod>/);
+  assert.match(xml, /<lastmod>2026-12-01T00:00:00\.000Z<\/lastmod>/);
+  assert.ok(sitemapPaths.includes("/kdp-publishing"));
   assert.match(xml, /<changefreq>weekly<\/changefreq>/);
   assert.match(xml, /<changefreq>monthly<\/changefreq>/);
 });
@@ -785,7 +793,7 @@ test("brand preview is a compact AMZ Publishing Pro 1200 by 630 PNG", async () =
 test("no page carries the previous brand or presents platform names as its own", async () => {
   const sitemap = await (await render("/sitemap.xml")).text();
   const routes = [...sitemap.matchAll(/<loc>https:\/\/amzpublishingpro\.com([^<]*)<\/loc>/g)].map((match) => match[1] || "/");
-  assert.equal(routes.length, 23, "the sitemap lists the homepage and 22 content pages");
+  assert.equal(routes.length, 24, "the sitemap lists the homepage and 23 content pages");
   for (const route of routes) {
     const response = await render(route);
     assert.equal(response.status, 200, `${route} should return 200`);
@@ -795,6 +803,17 @@ test("no page carries the previous brand or presents platform names as its own",
     let visible = html.replace(/<script[\s\S]*?<\/script>/g, "");
     const disclaimerCount = (visible.match(/not affiliated with, endorsed by, or sponsored by Amazon, Kindle, KDP/g) ?? []).length;
     assert.ok(disclaimerCount >= 1, `${route} must show the independence statement`);
+    assert.doesNotMatch(html, /<img[^>]*(?:src|alt)="[^"]*(?:amazon|kindle|kdp)[^"]*"/i, `${route} must not show a platform logo or screenshot`);
+    assert.doesNotMatch(html, /We(?:'|&#x27;)re the Amazon|Amazon Book Publishing (?:Professionals|Company|Experts)|official Amazon|Amazon partner/i, `${route} must not present the business as Amazon`);
+    // One page describes publishing through KDP as a service. It names the
+    // platform throughout and carries its own statement of independence.
+    if (route === "/kdp-publishing") {
+      assert.match(visible, /It is not affiliated with, endorsed by, or sponsored by Amazon\. Amazon, Kindle, and KDP are trademarks of Amazon\.com, Inc\. or its affiliates/);
+      assert.match(html, /<title>Amazon KDP Publishing Help for Authors \| AMZ Publishing Pro<\/title>/);
+      continue;
+    }
+    // Links that lead to that page may name it.
+    visible = visible.replace(/<a [^>]*href="\/kdp-publishing"[^>]*>[\s\S]*?<\/a>/g, "");
     // The homepage has one section that describes publishing on Amazon KDP as a service.
     const kdpStart = visible.indexOf('<section class="kdp-section"');
     if (route === "/") {
@@ -807,8 +826,7 @@ test("no page carries the previous brand or presents platform names as its own",
     const platformMentions = visible.match(/Amazon|Kindle|KDP/g) ?? [];
     const footerNavMentions = (visible.match(/>KDP setup</g) ?? []).length;
     assert.equal(platformMentions.length - footerNavMentions, disclaimerCount * 3, `${route} names those platforms only in the KDP section and the independence statement`);
-    assert.doesNotMatch(html, /<img[^>]*(?:src|alt)="[^"]*(?:amazon|kindle|kdp)[^"]*"/i, `${route} must not show a platform logo or screenshot`);
-    assert.doesNotMatch(html, /We(?:'|&#x27;)re the Amazon|Amazon Book Publishing (?:Professionals|Company|Experts)|official Amazon|Amazon partner/i, `${route} must not present the business as Amazon`);
+    assert.doesNotMatch(html.replace(/<title>[^<]*<\/title>/, ""), /<(?:title|meta)[^>]*(?:Amazon|Kindle|KDP)/, `${route} must not name those platforms in its search listing`);
   }
 });
 
@@ -899,4 +917,78 @@ test("the page ships the modern layer with reduced-motion fallbacks", async () =
   assert.match(reduced, /\.service-ribbon-track \{[^}]*animation: none/);
   assert.match(reduced, /\.gradient-text, \.kdp-orbit, \.kdp-book \.book3d \{ animation: none; \}/);
   assert.match(reduced, /\[data-tilt\], \.service-card\[data-tilt\]:hover \{ transform: none/);
+});
+
+test("every page has its own search title, description, headline phrase, and structured data", async () => {
+  const sitemap = await (await render("/sitemap.xml")).text();
+  const routes = [...sitemap.matchAll(/<loc>https:\/\/amzpublishingpro\.com([^<]*)<\/loc>/g)].map((match) => match[1] || "/");
+  const decode = (text) => text.replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/<!-- -->/g, "");
+  const titles = new Set();
+  const descriptions = new Set();
+
+  for (const route of routes) {
+    const html = await (await render(route)).text();
+    const title = decode(html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "");
+    const description = decode(html.match(/<meta name="description" content="([^"]+)"/)?.[1] ?? "");
+
+    assert.ok(title.length >= 30 && title.length <= 65, `${route} title should be 30 to 65 characters, got ${title.length}: ${title}`);
+    assert.ok(title.includes("AMZ Publishing Pro"), `${route} title should carry the brand`);
+    assert.ok(description.length >= 110 && description.length <= 160, `${route} description should be 110 to 160 characters, got ${description.length}`);
+    assert.ok(!titles.has(title), `${route} title must be unique`);
+    assert.ok(!descriptions.has(description), `${route} description must be unique`);
+    titles.add(title);
+    descriptions.add(description);
+
+    assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${route} should have exactly one main headline`);
+    assert.match(html, /<meta name="robots" content="index, follow"/, `${route} should allow indexing`);
+    assert.match(html, /max-image-preview:large/, `${route} should allow large image previews`);
+    assert.match(html, /<meta property="og:locale" content="en_US"/);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://amzpublishingpro\\.com${route === "/" ? "/?" : route}"`), `${route} should point to itself as canonical`);
+
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+    assert.ok(blocks.length >= 1, `${route} should carry structured data`);
+    const nodes = blocks.flatMap((block) => block["@graph"] ?? [block]);
+    const types = nodes.map((node) => node["@type"]);
+    assert.ok(types.includes("Organization"), `${route} should describe the organization`);
+    assert.ok(types.includes("WebSite"), `${route} should describe the website`);
+    if (route !== "/") {
+      const crumbs = nodes.find((node) => node["@type"] === "BreadcrumbList");
+      assert.ok(crumbs, `${route} should carry a breadcrumb trail`);
+      assert.equal(crumbs.itemListElement.at(-1).item, `https://amzpublishingpro.com${route}`);
+    }
+
+    // Structured data never says something the visitor cannot read on the page.
+    const text = decode(html.replace(/<script[\s\S]*?<\/script>/g, ""));
+    const faq = nodes.find((node) => node["@type"] === "FAQPage");
+    for (const entry of faq?.mainEntity ?? []) {
+      assert.ok(text.includes(`<summary>${entry.name}</summary>`), `${route} should show the question: ${entry.name}`);
+      assert.ok(text.includes(entry.acceptedAnswer.text), `${route} should show the answer to: ${entry.name}`);
+    }
+    const service = nodes.find((node) => node["@type"] === "Service");
+    if (service) assert.equal(service.provider["@id"], "https://amzpublishingpro.com/#organization");
+  }
+
+  const servicePage = await (await render("/editing")).text();
+  assert.match(servicePage, /<h1><span class="h1-keyword">Book Editing and Proofreading Services<\/span> /, "the search phrase leads the headline");
+  assert.match(servicePage, /"@type":"Service"/);
+  assert.match(servicePage, /"@type":"FAQPage"/);
+  assert.match(servicePage, /<nav class="section related-services" aria-label="Related services">/);
+  assert.doesNotMatch(servicePage, /guaranteed? (?:sales|ranking|bestseller)/i);
+});
+
+test("search engines can be told about new pages, and the proof files are in place", async () => {
+  const { indexNowKey, googleSiteVerification } = await import("../app/seo-data.ts").catch(() => ({}));
+  const seo = await readFile(new URL("../app/seo-data.ts", import.meta.url), "utf8");
+  const key = indexNowKey ?? seo.match(/export const indexNowKey = "([a-f0-9]{32})";/)?.[1];
+  assert.match(key ?? "", /^[a-f0-9]{32}$/);
+  assert.equal(await readFile(new URL(`../public/${key}.txt`, import.meta.url), "utf8"), key, "the IndexNow key file holds the key");
+
+  const verification = googleSiteVerification ?? seo.match(/export const googleSiteVerification = "([^"]*)";/)?.[1] ?? "";
+  const home = await (await render("/")).text();
+  if (verification) assert.match(home, new RegExp(`<meta name="google-site-verification" content="${verification}"`));
+  else assert.doesNotMatch(home, /google-site-verification/);
+
+  const robots = await (await render("/robots.txt")).text();
+  assert.match(robots, /User-Agent: \*\s+Allow: \//i);
+  assert.match(robots, /Sitemap: https:\/\/amzpublishingpro\.com\/sitemap\.xml/);
 });

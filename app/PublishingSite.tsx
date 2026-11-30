@@ -9,6 +9,7 @@ import { clientCovers } from "./client-covers";
 import { clientReviews } from "./client-reviews";
 import { heroPublishingCovers } from "./hero-publishing-covers";
 import { SeasonRibbon } from "./SeasonLayer";
+import { buildHomeGraph, homeFaqs, homeSeo, jsonLd } from "./seo-data";
 import { genreFromUrl, portfolioHrefForGenre } from "./portfolio-navigation";
 import { books, genres, services, type BookItem } from "./site-data";
 
@@ -125,6 +126,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
                 {service.title}
               </a>
             ))}
+            <a href="/kdp-publishing">KDP Publishing</a>
           </div>
         </details>
         <a href="/#portfolio">Cover Samples</a>
@@ -462,22 +464,74 @@ export function PortfolioGallery({ compact = false }: { compact?: boolean }) {
 // activation email to the inbox, and inquiries are delivered after that.
 const inquiryEndpoint = `https://formsubmit.co/ajax/${email}`;
 
-type InquiryState = "idle" | "sending" | "sent" | "fallback";
+// The delivery service can answer slowly. After this long the visitor is told
+// the inquiry is still on its way instead of watching a frozen button.
+const inquirySlowMs = 5000;
+// After this long without an answer the attempt counts as failed and the
+// visitor is given other ways to reach us, with everything they typed kept.
+const inquiryGiveUpMs = 75000;
+
+type InquiryState = "idle" | "sending" | "slow" | "sent" | "fallback";
+type InquiryDetails = Record<string, string>;
+
+function inquirySubject(details: InquiryDetails) {
+  return `Publishing inquiry: ${details["Project type"] || "Book project"} from ${details.Name}`;
+}
+
+function inquiryMailto(details: InquiryDetails) {
+  const body = Object.entries(details).filter(([label]) => label !== "Page").map(([label, value]) => `${label}: ${value}`).join("\n");
+  return `mailto:${email}?subject=${encodeURIComponent(inquirySubject(details))}&body=${encodeURIComponent(body)}`;
+}
 
 function ProjectInquiryForm({ modal = false }: { modal?: boolean }) {
   const [state, setState] = useState<InquiryState>("idle");
-  const [sender, setSender] = useState({ name: "", email: "" });
+  const [details, setDetails] = useState<InquiryDetails | null>(null);
+  const firstName = details?.Name ? details.Name.split(" ")[0] : "";
 
-  const submitInquiry = async (event: FormEvent<HTMLFormElement>) => {
+  const deliver = async (inquiry: InquiryDetails) => {
+    setDetails(inquiry);
+    setState("sending");
+    const slowTimer = window.setTimeout(() => setState((current) => (current === "sending" ? "slow" : current)), inquirySlowMs);
+    const controller = new AbortController();
+    const giveUpTimer = window.setTimeout(() => controller.abort(), inquiryGiveUpMs);
+
+    let delivered = false;
+    try {
+      const response = await fetch(inquiryEndpoint, {
+        method: "POST",
+        // keepalive lets the request finish even if the visitor leaves the page.
+        keepalive: true,
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ ...inquiry, _subject: inquirySubject(inquiry), _replyto: inquiry.Email, _template: "table", _captcha: "false" }),
+      });
+      const result = (await response.json().catch(() => null)) as { success?: string | boolean } | null;
+      delivered = response.ok && (result?.success === true || result?.success === "true");
+    } catch {
+      delivered = false;
+    }
+    window.clearTimeout(slowTimer);
+    window.clearTimeout(giveUpTimer);
+
+    if (delivered) {
+      setState("sent");
+      // Lets advertising measurement (if the visitor accepted it) count the inquiry.
+      window.dispatchEvent(new Event(leadSentEvent));
+      return;
+    }
+    // Delivery failed: never lose the inquiry. Everything the visitor typed is
+    // kept and offered back through their own email app, a retry, or a call.
+    setState("fallback");
+  };
+
+  const submitInquiry = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (state === "sending") return;
+    if (state === "sending" || state === "slow") return;
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) || "").trim();
     // Bots fill every field; people never see this one.
     if (field("_honey")) return;
-
-    const subject = `Publishing inquiry: ${field("projectType") || "Book project"} from ${field("name")}`;
-    const details = {
+    void deliver({
       Name: field("name"),
       Email: field("email"),
       Phone: field("phone"),
@@ -487,45 +541,43 @@ function ProjectInquiryForm({ modal = false }: { modal?: boolean }) {
       "Services needed": field("services"),
       "Project details": field("message"),
       Page: window.location.pathname,
-    };
-    setSender({ name: details.Name, email: details.Email });
-    setState("sending");
-
-    let delivered = false;
-    try {
-      const response = await fetch(inquiryEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ ...details, _subject: subject, _replyto: details.Email, _template: "table", _captcha: "false" }),
-      });
-      const result = (await response.json().catch(() => null)) as { success?: string | boolean } | null;
-      delivered = response.ok && (result?.success === true || result?.success === "true");
-    } catch {
-      delivered = false;
-    }
-
-    if (delivered) {
-      setState("sent");
-      // Lets advertising measurement (if the visitor accepted it) count the inquiry.
-      window.dispatchEvent(new Event(leadSentEvent));
-      return;
-    }
-
-    // Delivery failed: never lose the inquiry. Open the visitor's own email
-    // app with the same details, as the form did before.
-    const body = Object.entries(details).filter(([label]) => label !== "Page").map(([label, value]) => `${label}: ${value}`).join("\n");
-    setState("fallback");
-    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    });
   };
 
   if (state === "sent") {
     return (
       <div className={`project-form form-sent${modal ? " is-modal" : ""}`} role="status">
         <span className="form-sent-mark" aria-hidden="true">✓</span>
-        <h3>Thank you{sender.name ? `, ${sender.name.split(" ")[0]}` : ""}. Your inquiry is on its way.</h3>
-        <p>We have your details and will reply to {sender.email || "your email address"}. If it is urgent, call us now.</p>
+        <h3>Thank you{firstName ? `, ${firstName}` : ""}. Your inquiry is on its way.</h3>
+        <p>We have your details and will reply to {details?.Email || "your email address"}. If it is urgent, call us now.</p>
         <a className="button button-primary" href={phoneHref}>Call {phoneDisplay}</a>
         <button className="text-link form-sent-again" type="button" onClick={() => setState("idle")}>Send another inquiry</button>
+      </div>
+    );
+  }
+
+  if (state === "slow") {
+    return (
+      <div className={`project-form form-sent form-delivering${modal ? " is-modal" : ""}`} role="status">
+        <span className="form-sent-mark form-delivering-mark" aria-hidden="true" />
+        <h3>Thank you{firstName ? `, ${firstName}` : ""}. Your inquiry is being delivered.</h3>
+        <p>Delivery is taking a little longer than usual. Please keep this page open for a moment, it will confirm here. If it is urgent, call us now.</p>
+        <a className="button button-primary" href={phoneHref}>Call {phoneDisplay}</a>
+      </div>
+    );
+  }
+
+  if (state === "fallback" && details) {
+    return (
+      <div className={`project-form form-sent form-undelivered${modal ? " is-modal" : ""}`} role="alert">
+        <h3>We could not deliver your inquiry from this page.</h3>
+        <p>Nothing you wrote is lost. Choose any one of these and we will have your details:</p>
+        <div className="form-undelivered-actions">
+          <button className="button button-primary" type="button" onClick={() => void deliver(details)}>Try sending again</button>
+          <a className="button button-secondary" href={inquiryMailto(details)}>Send from my email app</a>
+          <a className="button button-secondary" href={phoneHref}>Call {phoneDisplay}</a>
+        </div>
+        <p className="form-note">Or write to <a href={`mailto:${email}`}>{email}</a> directly.</p>
       </div>
     );
   }
@@ -598,11 +650,6 @@ function ProjectInquiryForm({ modal = false }: { modal?: boolean }) {
       </button>
       <p className="form-note">Your details go straight to our inbox. We reply by email or phone.</p>
       <p className="form-note form-safety-note">{businessFacts.credentialWarning}</p>
-      {state === "fallback" ? (
-        <p className="form-status" role="status">
-          We could not send the form automatically, so your email application is opening with the same details. Press send there, or call {phoneDisplay}.
-        </p>
-      ) : null}
     </form>
   );
 }
@@ -697,6 +744,7 @@ export function SiteFooter() {
         <div>
           <h3>Services</h3>
           <a href="/book-publishing">Book publishing</a>
+          <a href="/kdp-publishing">KDP publishing</a>
           <a href="/ghostwriting">Ghostwriting</a>
           <a href="/editing">Editing</a>
           <a href="/book-formatting">Formatting</a>
@@ -1026,7 +1074,7 @@ function KdpSection() {
           </p>
           <div className="kdp-actions">
             <button className="button button-primary" type="button" onClick={requestProjectInquiry}>Plan my KDP release</button>
-            <a className="button button-ghost" href="/book-publishing">How publishing setup works</a>
+            <a className="button button-ghost" href="/kdp-publishing">KDP publishing in detail</a>
           </div>
           <p className="kdp-note">
             {businessFacts.name} is an independent company and is not affiliated with Amazon. Listing approval, royalties,
@@ -1408,8 +1456,7 @@ export function PublishingSite() {
       <section className="hero" id="top">
         <div className="hero-inner" id="main-content">
           <div className="hero-copy">
-            <p className="eyebrow">Independent publishing services</p>
-            <h1>From Manuscript to <span className="gradient-text">Published Book</span></h1>
+            <h1><span className="h1-keyword">{homeSeo.keyword}</span> From Manuscript to <span className="gradient-text">Published Book</span></h1>
             <p className="hero-lede">
               {businessFacts.description}
             </p>
@@ -1586,11 +1633,9 @@ export function PublishingSite() {
             <h2>Before you request a quote.</h2>
           </div>
           <div className="faq-list">
-            <details><summary>Do you publish directly as the book&apos;s publisher?</summary><p>{businessFacts.name} provides paid publishing services. The publishing account, ISBN, imprint, files, and rights arrangement should be confirmed in the project scope.</p></details>
-            <details><summary>Do you guarantee 70% royalties or sales?</summary><p>No. Royalty eligibility, pricing, sales, reviews, rankings, and retailer availability depend on platform rules and market demand.</p></details>
-            <details><summary>Can I hire only editing or cover design?</summary><p>Yes. Each service can be scoped independently, or combined into a coordinated production plan.</p></details>
-            <details><summary>Do you need my full manuscript through the website?</summary><p>No. Start with a project summary. Full manuscripts should be transferred only through an agreed, secure project workflow.</p></details>
-            <details><summary>Is there an online checkout?</summary><p>No. The website collects a project inquiry. Pricing and deliverables are confirmed in a written quotation and agreement.</p></details>
+            {homeFaqs.map((faq) => (
+              <details key={faq.question}><summary>{faq.question}</summary><p>{faq.answer}</p></details>
+            ))}
           </div>
         </div>
       </section>
@@ -1603,9 +1648,10 @@ export function PublishingSite() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(buildOrganizationStructuredData()),
+          __html: jsonLd(buildOrganizationStructuredData()),
         }}
       />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(buildHomeGraph()) }} />
     </main>
   );
 }
