@@ -29,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build and test
         run: pnpm test
+      - name: Check the inquiry mail sender
+        run: python3 server/test_mailer.py
       - name: Write the static site
         run: node scripts/export-static.mjs site
       - uses: actions/configure-pages@v5
