@@ -459,17 +459,17 @@ export function PortfolioGallery({ compact = false }: { compact?: boolean }) {
   );
 }
 
-// The form delivery service that emails each inquiry to the business inbox.
-// FormSubmit needs no account: the first submission sends a one-time
-// activation email to the inbox, and inquiries are delivered after that.
-const inquiryEndpoint = `https://formsubmit.co/ajax/${email}`;
+// The business's own mail sender (server/ in this repository), running on the
+// owner's server. It saves each inquiry to disk first, then emails it to the
+// business inbox through the business mailbox. No outside form service.
+const inquiryEndpoint = "https://api.amzpublishingpro.com/inquiry";
 
-// The delivery service can answer slowly. After this long the visitor is told
-// the inquiry is still on its way instead of watching a frozen button.
+// After this long the visitor is told the inquiry is still on its way instead
+// of watching a frozen button.
 const inquirySlowMs = 5000;
 // After this long without an answer the attempt counts as failed and the
 // visitor is given other ways to reach us, with everything they typed kept.
-const inquiryGiveUpMs = 75000;
+const inquiryGiveUpMs = 30000;
 
 type InquiryState = "idle" | "sending" | "slow" | "sent" | "fallback";
 type InquiryDetails = Record<string, string>;
@@ -503,10 +503,10 @@ function ProjectInquiryForm({ modal = false }: { modal?: boolean }) {
         keepalive: true,
         signal: controller.signal,
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ ...inquiry, _subject: inquirySubject(inquiry), _replyto: inquiry.Email, _template: "table", _captcha: "false" }),
+        body: JSON.stringify(inquiry),
       });
-      const result = (await response.json().catch(() => null)) as { success?: string | boolean } | null;
-      delivered = response.ok && (result?.success === true || result?.success === "true");
+      const result = (await response.json().catch(() => null)) as { success?: boolean } | null;
+      delivered = response.ok && result?.success === true;
     } catch {
       delivered = false;
     }

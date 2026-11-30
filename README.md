@@ -17,7 +17,7 @@ structured data, sitemap, colour palette, and cover library were replaced.
 | Live site | Published with GitHub Pages at https://amzpublishingpro.com/ on 27 November 2026 |
 | HTTPS | Certificate issued and "Enforce HTTPS" is on; `http` and `www` redirect to `https://amzpublishingpro.com` |
 | DNS (GoDaddy) | Four apex A records to GitHub Pages, `www` CNAME to `sheldon-1997.github.io` |
-| Inquiry form delivery | The form posts to FormSubmit, a free relay that emails `info@amzpublishingpro.com`. On 1 December 2026 the relay took 20 to 45 seconds to answer, and an inquiry was lost while a visitor waited. The form now tells the visitor it is still delivering, gives up after 75 seconds, and then offers a retry, the visitor's email app, or a call, with everything typed kept. The relay itself is still the weak point: replace it with a mail sender on the owner's own server. |
+| Inquiry form delivery | The form posts to the owner's own server at `https://api.amzpublishingpro.com/inquiry` (see `server/`). The server saves each inquiry, then emails it to `info@amzpublishingpro.com` through that mailbox. No outside form service. If the server cannot be reached, the form offers a retry, the visitor's email app, or a call, with everything typed kept. |
 | `info@amzpublishingpro.com` mailbox | Set up by the owner on GoDaddy email (DKIM and email records are on the domain); delivery not tested from the site |
 | Node build for a VPS | **Not done** (only needed for a server-side form or the legacy redirects) |
 
@@ -120,12 +120,12 @@ while scrolling. Menu items turn into gold bookmark ribbons on hover. It
 carries the phone number on every page (an icon button on phones). The hero's
 pause control is not drawn but is still reachable by keyboard. The contact
 section at the foot of the homepage shows the number large beside the inquiry
-form. The form sends through FormSubmit (`inquiryEndpoint` in
-`app/PublishingSite.tsx`). The request is sent with `keepalive`, so it finishes
-even if the visitor leaves the page. After 5 seconds without an answer the
-form shows "Your inquiry is being delivered". After 75 seconds, or on any
-failure, it shows three choices with the typed details kept: try again, send
-from the visitor's own email app, or call.
+form. The form posts to the owner's own server (`inquiryEndpoint` in
+`app/PublishingSite.tsx`, program in `server/`). The request is sent with
+`keepalive`, so it finishes even if the visitor leaves the page. After 5
+seconds without an answer the form shows "Your inquiry is being delivered".
+After 30 seconds, or on any failure, it shows three choices with the typed
+details kept: try again, send from the visitor's own email app, or call.
 
 ## Performance
 
@@ -287,7 +287,7 @@ repository has to be public.
 
 Limits of the static copy: the 15 legacy path redirects in
 `app/site-redirects.ts` are not served, and there is no server code, so the
-inquiry form depends on an outside relay to send email.
+inquiry form depends on the owner's server (`server/`) to send email.
 
 ### Server build
 

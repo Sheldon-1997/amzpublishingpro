@@ -322,9 +322,19 @@ web() {
   chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/amz-mailer-reload.sh
 
   say "Check from outside"
+  # nginx switches to the new site a moment after a reload, so try a few times.
   python3 - <<PY || fail "The address did not answer over https. Check that the firewall allows ports 80 and 443."
-import json, urllib.request
-print("https://$DOMAIN/health:", json.load(urllib.request.urlopen("https://$DOMAIN/health", timeout=15)))
+import json, sys, time, urllib.request
+for attempt in range(8):
+    time.sleep(2)
+    try:
+        print("https://$DOMAIN/health:", json.load(urllib.request.urlopen("https://$DOMAIN/health", timeout=15)))
+        break
+    except Exception as error:
+        last = type(error).__name__
+else:
+    print("no answer:", last)
+    sys.exit(1)
 PY
   echo
   echo "Published at https://$DOMAIN/inquiry"

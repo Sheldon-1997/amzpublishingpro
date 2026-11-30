@@ -304,11 +304,19 @@ def deliver(record, settings, store):
 
 
 def retry_loop(settings, store, stop):
+    last_prune = time.time()
     while not stop.wait(settings.retry_seconds):
         for record in store.pending():
             if stop.is_set():
                 return
             deliver(record, settings, store)
+        # Once a day, drop saved inquiries that are past the keep period.
+        if time.time() - last_prune >= 86400:
+            last_prune = time.time()
+            try:
+                store.prune()
+            except OSError as error:
+                note("old inquiries could not be removed: %s" % type(error).__name__)
 
 
 def make_handler(settings, store, limiter):

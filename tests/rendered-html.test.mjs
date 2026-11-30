@@ -321,7 +321,7 @@ test("contact and legal pages publish the current business address and advertisi
     }
 
     if (route === "/privacy") {
-      assert.match(html, /Effective November 28, 2026/);
+      assert.match(html, /Effective December 1, 2026/);
       assert.match(html, />Advertising</);
       // The policy wording always follows whether a pixel ID is configured.
       if (metaPixelId) {
@@ -494,9 +494,10 @@ test("the inquiry form sends directly to the business inbox and never loses an i
   const home = await (await render("/")).text();
   const privacy = await (await render("/privacy")).text();
 
-  assert.match(site, /const inquiryEndpoint = `https:\/\/formsubmit\.co\/ajax\/\$\{email\}`;/);
+  assert.match(site, /const inquiryEndpoint = "https:\/\/api\.amzpublishingpro\.com\/inquiry";/, "the form posts to the business's own server");
+  assert.doesNotMatch(site, /formsubmit/i, "no outside form service is used");
   assert.match(site, /method: "POST"/);
-  assert.match(site, /_replyto: inquiry\.Email/);
+  assert.match(site, /body: JSON\.stringify\(inquiry\)/);
   assert.match(site, /keepalive: true/, "the request finishes even if the visitor leaves the page");
   assert.match(site, /controller\.abort\(\), inquiryGiveUpMs/, "a silent delivery service cannot leave the form frozen");
   assert.match(site, /current === "sending" \? "slow" : current/, "a slow delivery tells the visitor it is still on its way");
@@ -508,7 +509,9 @@ test("the inquiry form sends directly to the business inbox and never loses an i
   assert.match(home, /name="_honey"/);
   assert.doesNotMatch(home, /Prepare My Inquiry|prepares an email/);
   assert.match(privacy, />Inquiry form</);
-  assert.match(privacy, /passed to FormSubmit, a form delivery service/);
+  assert.match(privacy, /go to a server that we operate\. It saves them and emails them to our inbox/);
+  assert.match(privacy, /it is deleted after 12 months/);
+  assert.doesNotMatch(privacy, /FormSubmit/);
 });
 
 test("the pixel never loads without consent and the refund policy is published", async () => {
